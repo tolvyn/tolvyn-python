@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.14 — 2026-11-13
+
+### Documentation
+
+- README: providers and wording updated; no code change.
+
 ## 0.1.13 — 2026-11-04
 
 This release also includes the 0.1.12 changes below.
