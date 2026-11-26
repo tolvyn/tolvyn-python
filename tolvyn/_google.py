@@ -52,24 +52,38 @@ def _refuse_redirect(response, *_args, **_kwargs):
             "so no key was sent there.")
 
 
+def _guard(client):
+    """Puts the redirect refusal on the requests session of one google.generativeai client: a sync client keeps its
+    transport at _transport, an async one at _client._transport. A client with neither is refused rather than left
+    able to follow a redirect with the TOLVYN key."""
+    for transport in (getattr(client, "_transport", None), getattr(getattr(client, "_client", None), "_transport", None)):
+        session = getattr(transport, "_session", None)
+        if session is not None:
+            if _refuse_redirect not in session.hooks["response"]:
+                session.hooks["response"].append(_refuse_redirect)
+            return client
+    raise RuntimeError(f"tolvyn.Google: cannot refuse redirects for {type(client).__name__}, so it is not used.")
+
+
 def _refuse_redirects() -> None:
-    """Each REST client google.generativeai builds gets a session that raises on a redirect instead of following it
-    with the TOLVYN key in x-goog-api-key (BE-611). Clients are built lazily, by the client manager."""
+    """Each REST client google.generativeai builds, and its operations client, gets a session that raises on a redirect
+    instead of following it with the TOLVYN key in x-goog-api-key (BE-611). Clients are built lazily, by the client
+    manager: its two factories are wrapped once."""
     from google.generativeai import client as _genai_client
     manager = _genai_client._client_manager
     if getattr(manager.make_client, "_tolvyn", False):
         return
-    make = manager.make_client
+    make, operations = manager.make_client, manager.get_default_operations_client
 
     def make_client(name):
-        client = make(name)
-        session = getattr(getattr(client, "_transport", None), "_session", None)
-        if session is not None:
-            session.hooks["response"].append(_refuse_redirect)
-        return client
+        return _guard(make(name))
+
+    def get_default_operations_client():
+        return _guard(operations())
 
     make_client._tolvyn = True
     manager.make_client = make_client
+    manager.get_default_operations_client = get_default_operations_client
 
 
 class Google:
