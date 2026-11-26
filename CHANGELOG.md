@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.15 — unreleased
+## 0.1.14 — unreleased
 
 ### Security
 
@@ -15,11 +15,9 @@
 - **`tolvyn.Google` refuses file uploads** (`genai.upload_file()` and the file client), which would send the TOLVYN key
   to Google outside TOLVYN.
 
-## 0.1.14 — 2026-11-13
-
 ### Documentation
 
-- README: providers and wording updated; no code change.
+- README: providers and wording updated (13 Nov). That change was numbered 0.1.14 but never published; it ships here.
 
 ## 0.1.13 — 2026-11-04
 
