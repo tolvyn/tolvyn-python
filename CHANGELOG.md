@@ -7,9 +7,11 @@
 - **A proxy URL must start with `https://`** (`http://` only for `localhost`, `127.0.0.1` and `[::1]`), and a proxy host
   other than `proxy.tolvyn.io` prints a one-time warning naming it. `tolvyn.Google`'s `proxy_endpoint` follows the same
   rule.
-- **Redirects from the proxy are no longer followed**, with fail-open on or off: a redirect is an error, so no key is
-  sent to another address.
-- **`tolvyn.Google` refuses `genai.upload_file()`**, which would send the TOLVYN key to Google outside TOLVYN.
+- **Redirects from the proxy are no longer followed**, with fail-open on or off and for `tolvyn.Google`: a redirect is
+  an error, so no key is sent to another address. An `http_client` you pass is used as given.
+- **The connection pool keeps the provider SDKs' own limits** (1000 connections), fail-open on or off.
+- **`tolvyn.Google` refuses file uploads** (`genai.upload_file()` and the file client), which would send the TOLVYN key
+  to Google outside TOLVYN.
 
 ## 0.1.14 — 2026-11-13
 
