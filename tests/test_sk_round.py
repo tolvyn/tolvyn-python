@@ -90,14 +90,25 @@ def _async_calls():
     }
 
 
+def _refused_in(e):
+    """The refusal itself, not just any error: a 3xx with redirects off raises a status error too."""
+    from tolvyn._failopen import RedirectRefused
+    while e is not None:
+        if isinstance(e, RedirectRefused):
+            return True
+        e = e.__cause__ or e.__context__
+    return False
+
+
 @pytest.mark.parametrize("name", list(_sync_calls()))
 @pytest.mark.parametrize("code", [302, 307])
 @pytest.mark.parametrize("fo", [True, False])
 def test_a_redirect_from_the_proxy_gives_the_other_host_nothing(hosts, name, code, fo):
     seen, proxies = hosts
     before = seen["other"]
-    with pytest.raises(Exception):
+    with pytest.raises(Exception) as ei:
         _sync_calls()[name](proxies[code], fo)
+    assert _refused_in(ei.value)
     assert seen["other"] == before
 
 
@@ -107,8 +118,9 @@ def test_a_redirect_from_the_proxy_gives_the_other_host_nothing(hosts, name, cod
 def test_a_redirect_from_the_proxy_gives_the_other_host_nothing_async(hosts, name, code, fo):
     seen, proxies = hosts
     before = seen["other"]
-    with pytest.raises(Exception):
+    with pytest.raises(Exception) as ei:
         asyncio.run(_async_calls()[name](proxies[code], fo))
+    assert _refused_in(ei.value)
     assert seen["other"] == before
 
 
