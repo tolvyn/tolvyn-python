@@ -13,6 +13,7 @@ except ImportError as exc:  # pragma: no cover - exercised only when dep is abse
     ) from exc
 
 from tolvyn._config import check_google_endpoint, resolve_tolvyn_key, resolve_fallback_key
+from tolvyn._failopen import RedirectRefused
 
 # The endpoint host (without scheme) that points google SDK requests at the proxy.
 # Google SDK prepends "https://" and appends the API path, so requests land at:
@@ -37,9 +38,38 @@ def _upload_refused(*_args, **_kwargs):
 
 
 def _refuse_uploads() -> None:
-    genai.upload_file = _upload_refused
-    import google.generativeai.files as _files
-    _files.upload_file = _upload_refused
+    # Every upload path ends in the file client's create_file, which first sends the key in a URL to Google's discovery
+    # endpoint; refusing it there also covers a reference to upload_file taken before tolvyn.Google().
+    from google.generativeai import client as _genai_client
+    _genai_client.FileServiceClient.create_file = _upload_refused
+
+
+def _refuse_redirect(response, *_args, **_kwargs):
+    if response.is_redirect:
+        response.close()
+        raise RedirectRefused(
+            f"TOLVYN: the proxy answered {response.status_code} with a redirect; it was not followed, "
+            "so no key was sent there.")
+
+
+def _refuse_redirects() -> None:
+    """Each REST client google.generativeai builds gets a session that raises on a redirect instead of following it
+    with the TOLVYN key in x-goog-api-key (BE-611). Clients are built lazily, by the client manager."""
+    from google.generativeai import client as _genai_client
+    manager = _genai_client._client_manager
+    if getattr(manager.make_client, "_tolvyn", False):
+        return
+    make = manager.make_client
+
+    def make_client(name):
+        client = make(name)
+        session = getattr(getattr(client, "_transport", None), "_session", None)
+        if session is not None:
+            session.hooks["response"].append(_refuse_redirect)
+        return client
+
+    make_client._tolvyn = True
+    manager.make_client = make_client
 
 
 class Google:
@@ -104,8 +134,9 @@ class Google:
             transport="rest",
         )
         # The Files API upload builds its own client with the configured key in a URL, sent to Google outside TOLVYN.
-        # That key is now the TOLVYN key, so the upload is refused (the founder's D4, 26 Nov).
+        # That key is now the TOLVYN key, so the upload is refused (BE-663).
         _refuse_uploads()
+        _refuse_redirects()
 
     def GenerativeModel(self, model_name: str, **kwargs) -> genai.GenerativeModel:
         """Return a GenerativeModel routed through the TOLVYN proxy."""

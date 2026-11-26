@@ -158,14 +158,21 @@ async def _arefuse_redirect(response) -> None:
         raise _refused(response)
 
 
+def _limits(http):
+    """The openai and anthropic packages' own pool limits; httpx's default is 100 connections."""
+    return http.Limits(max_connections=1000, max_keepalive_connections=100)
+
+
 def guarded_client(http=httpx, transport=None):
     """The http client every wrapper builds, fail-open on or off: no redirect is followed (the openai and anthropic
     packages' own clients follow them, and httpx drops only Authorization on a hop to another host)."""
-    return http.Client(transport=transport, follow_redirects=False, event_hooks={"response": [_refuse_redirect]})
+    return http.Client(transport=transport, limits=_limits(http), follow_redirects=False,
+                       event_hooks={"response": [_refuse_redirect]})
 
 
 def guarded_async_client(http=httpx, transport=None):
-    return http.AsyncClient(transport=transport, follow_redirects=False, event_hooks={"response": [_arefuse_redirect]})
+    return http.AsyncClient(transport=transport, limits=_limits(http), follow_redirects=False,
+                            event_hooks={"response": [_arefuse_redirect]})
 
 
 def make_failopen_transport(
@@ -206,7 +213,7 @@ def make_failopen_transport(
             )
             return http.HTTPTransport().handle_request(fallback_req)
 
-    return FailOpenTransport()
+    return FailOpenTransport(limits=_limits(http))
 
 
 def make_failopen_async_transport(
@@ -242,4 +249,4 @@ def make_failopen_async_transport(
             )
             return await http.AsyncHTTPTransport().handle_async_request(fallback_req)
 
-    return AsyncFailOpenTransport()
+    return AsyncFailOpenTransport(limits=_limits(http))
