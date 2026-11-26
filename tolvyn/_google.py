@@ -78,24 +78,21 @@ def _operations_client(transport):
 
 
 def _refuse_redirects() -> None:
-    """Each REST client google.generativeai builds, and its operations client, gets a session that raises on a redirect
-    instead of following it with the TOLVYN key in x-goog-api-key (BE-611). Clients are built lazily, by the client
-    manager: its two factories are wrapped once."""
+    """Each REST client google.generativeai builds, and its transport's operations client, gets a session that raises
+    on a redirect instead of following it with the TOLVYN key in x-goog-api-key (BE-611). Clients are built lazily, by
+    the client manager, whose make_client is wrapped once. get_default_operations_client() returns the model client's
+    operations client, which _guard has already guarded."""
     from google.generativeai import client as _genai_client
     manager = _genai_client._client_manager
     if getattr(manager.make_client, "_tolvyn", False):
         return
-    make, operations = manager.make_client, manager.get_default_operations_client
+    make = manager.make_client
 
     def make_client(name):
         return _guard(make(name))
 
-    def get_default_operations_client():
-        return _guard(operations())
-
     make_client._tolvyn = True
     manager.make_client = make_client
-    manager.get_default_operations_client = get_default_operations_client
 
 
 class Google:
