@@ -16,7 +16,7 @@ import pytest
 
 import tolvyn
 from tolvyn._failopen import RedirectRefused
-from .test_sk_round import KEY, PK, hosts  # noqa: F401  (the fixture)
+from .test_sk_round import KEY, PK, _refused_in, hosts  # noqa: F401  (the fixture)
 
 EARLY_UPLOAD = genai_files.upload_file  # taken before any tolvyn.Google()
 
@@ -36,6 +36,22 @@ def test_google_does_not_follow_a_redirect_from_the_proxy(hosts, code, call):  #
             g.GenerativeModel("gemini-x").generate_content("hi")
         else:
             g.get_model("models/gemini-x")
+    assert seen["other"] == before
+
+
+@pytest.mark.parametrize("code", [302, 307])
+@pytest.mark.parametrize("call", ["generate_content_async", "operations"])
+def test_google_async_and_operations_do_not_follow_a_redirect(hosts, code, call):  # noqa: F811
+    from google.generativeai import client as genai_client
+    seen, proxies = hosts
+    before = seen["other"]
+    g = _google(proxies[code])
+    with pytest.raises(Exception) as ei:
+        if call == "generate_content_async":
+            asyncio.run(g.GenerativeModel("gemini-x").generate_content_async("hi"))
+        else:
+            genai_client.get_default_operations_client().get_operation("tunedModels/x/operations/y")
+    assert _refused_in(ei.value), repr(ei.value)
     assert seen["other"] == before
 
 
