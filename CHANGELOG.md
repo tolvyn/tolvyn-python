@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.15 — unreleased
+
+### Security
+
+- **A proxy URL must start with `https://`** (`http://` only for `localhost`, `127.0.0.1` and `[::1]`), and a proxy host
+  other than `proxy.tolvyn.io` prints a one-time warning naming it. `tolvyn.Google`'s `proxy_endpoint` follows the same
+  rule.
+- **Redirects from the proxy are no longer followed**, with fail-open on or off: a redirect is an error, so no key is
+  sent to another address.
+- **`tolvyn.Google` refuses `genai.upload_file()`**, which would send the TOLVYN key to Google outside TOLVYN.
+
 ## 0.1.14 — 2026-11-13
 
 ### Documentation

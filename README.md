@@ -136,11 +136,18 @@ per request.
 
 Requests that fail open bypass the proxy and are not metered for that call.
 
+The SDK does not follow redirects from the proxy URL: a redirect is returned as an error, so your keys are not sent
+to another address.
+
 ### Google limitations
 
 The `Google` class accepts `fail_open` for API parity but **fail-open is not yet supported for Google** due to an upstream `google-generativeai` SDK limitation (no httpx transport hook). The SDK emits a `UserWarning` when `fail_open=True` is passed to `Google` so callers know it won't trigger. Pass `fail_open=False` to silence.
 
 `google-generativeai` also uses process-global configuration via `genai.configure()`. Creating a second `Google` instance in the same process overwrites the first's config — the SDK emits a `UserWarning` in that case. Use one `Google` per process.
+
+`genai.upload_file()` is not available through `tolvyn.Google`: it raises an error, because the upload would send your
+TOLVYN key to Google outside TOLVYN. Upload the file with your own Google key, then pass it in a request through
+TOLVYN.
 
 ## Environment variables
 
@@ -150,7 +157,7 @@ The `Google` class accepts `fail_open` for API parity but **fail-open is not yet
 | `OPENAI_API_KEY` | For fail-open | Fallback OpenAI key |
 | `ANTHROPIC_API_KEY` | For fail-open | Fallback Anthropic key |
 | `GOOGLE_API_KEY` | Reserved | Accepted but currently unused (see Google limitations) |
-| `TOLVYN_PROXY_URL` | No | Override proxy URL |
+| `TOLVYN_PROXY_URL` | No | Override the proxy URL. It must start with `https://`; `http://` is accepted only for `localhost`, `127.0.0.1` and `[::1]`. A host other than `proxy.tolvyn.io` prints a one-time warning, because your TOLVYN key and your prompts are sent to it. |
 
 ```bash
 export TOLVYN_API_KEY="tlv_live_..."
