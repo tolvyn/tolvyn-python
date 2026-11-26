@@ -8,6 +8,8 @@ import re
 import sys
 import httpx
 
+from tolvyn._config import check_proxy_url
+
 try:  # installed alongside anthropic >= 1
     import httpx2
 except ImportError:  # pragma: no cover - depends on the installed anthropic
@@ -169,16 +171,26 @@ def _limits(http):
     return http.Limits(max_connections=1000, max_keepalive_connections=100)
 
 
+def _check_url(request) -> None:
+    """Every request URL is held to the proxy URL rule, a base_url set after the client was built included."""
+    check_proxy_url(str(request.url))
+
+
+async def _acheck_url(request) -> None:
+    check_proxy_url(str(request.url))
+
+
 def guarded_client(http=httpx, transport=None):
-    """The http client every wrapper builds, fail-open on or off: no redirect is followed (the openai and anthropic
-    packages' own clients follow them, and httpx drops only Authorization on a hop to another host)."""
+    """The http client every wrapper builds, fail-open on or off: every request URL follows the proxy URL rule, and no
+    redirect is followed (the openai and anthropic packages' own clients follow them, and httpx drops only
+    Authorization on a hop to another host)."""
     return http.Client(transport=transport, limits=_limits(http), follow_redirects=False,
-                       event_hooks={"response": [_refuse_redirect]})
+                       event_hooks={"request": [_check_url], "response": [_refuse_redirect]})
 
 
 def guarded_async_client(http=httpx, transport=None):
     return http.AsyncClient(transport=transport, limits=_limits(http), follow_redirects=False,
-                            event_hooks={"response": [_arefuse_redirect]})
+                            event_hooks={"request": [_acheck_url], "response": [_arefuse_redirect]})
 
 
 def make_failopen_transport(

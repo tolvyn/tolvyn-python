@@ -139,8 +139,9 @@ per request.
 Requests that fail open bypass the proxy and are not metered for that call.
 
 The SDK does not follow redirects from the proxy URL: a redirect is returned as an error, so your keys are not sent
-to another address. This holds for `tolvyn.Google` too. If you pass your own `http_client`, it is used as given, so
-set `follow_redirects=False` on it yourself.
+to another address. This holds for `tolvyn.Google` too. Every URL a client sends to follows the proxy URL rule, a
+`base_url` set after the client was built included. If you pass your own `http_client`, it is used as given, so these
+checks are yours to make: set `follow_redirects=False` on it.
 
 ### Google limitations
 

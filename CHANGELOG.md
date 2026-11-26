@@ -6,7 +6,7 @@
 
 - **A proxy URL must start with `https://`** (`http://` only for `localhost`, `127.0.0.1` and `[::1]`), and a proxy host
   other than `proxy.tolvyn.io` prints a one-time warning naming it. `tolvyn.Google`'s `proxy_endpoint` follows the same
-  rule.
+  rule, and so does every URL a client sends to, a `base_url` set after the client was built included.
 - **Redirects from the proxy are no longer followed**, with fail-open on or off and for `tolvyn.Google`: a redirect is
   an error, so no key is sent to another address. An `http_client` you pass is used as given.
 - **The connection pool keeps the provider SDKs' own limits** (1000 connections), fail-open on or off.
