@@ -131,7 +131,8 @@ switch, bad requests), a plain 503 (the provider's own, passed through), or a ti
 or reset after the request was sent — TOLVYN may already have forwarded it, and a
 direct retry would be a second, unmetered provider call. A retry made by the openai or anthropic package itself
 (`max_retries`) does not go direct either, since an earlier attempt may have been sent; this relies on the package
-numbering its retries (the `x-stainless-retry-count` header), as current versions do.
+numbering its retries (the `x-stainless-retry-count` header), which openai does from 1.47.0, the version this package
+requires, and current anthropic versions do.
 
 The direct request never carries `X-Tolvyn-*` headers, whether set on the client or
 per request.
