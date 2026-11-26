@@ -61,8 +61,20 @@ def _guard(client):
         if session is not None:
             if _refuse_redirect not in session.hooks["response"]:
                 session.hooks["response"].append(_refuse_redirect)
+            operations = _operations_client(transport)
+            if operations is not None:
+                _guard(operations)
             return client
     raise RuntimeError(f"tolvyn.Google: cannot refuse redirects for {type(client).__name__}, so it is not used.")
+
+
+def _operations_client(transport):
+    """A REST transport's long-running-operations client (tuning operations poll through it), built lazily with a
+    session of its own; None for a transport without one."""
+    try:
+        return getattr(transport, "operations_client", None)
+    except Exception:  # a transport that cannot build one cannot send through one either
+        return None
 
 
 def _refuse_redirects() -> None:
