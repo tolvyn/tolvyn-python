@@ -3,7 +3,13 @@
 - BE-663: every upload path is refused, including a reference to upload_file taken before tolvyn.Google() and the file
   client's create_file, which sends the key to Google's discovery URL first.
 - The guarded clients keep the openai and anthropic packages' own connection limits, fail-open on and off.
+- D1: a retry by the provider SDK (x-stainless-retry-count above 0) never goes direct: an earlier attempt may have been
+  sent.
 """
+import asyncio
+import socket
+import threading
+
 import googleapiclient.http
 import google.generativeai.files as genai_files
 import pytest
@@ -76,3 +82,42 @@ def test_the_guarded_client_keeps_the_sdks_connection_limits(name, fo):
     assert (pool._max_connections, pool._max_keepalive_connections) == (1000, 100)
     # Two layers against a redirect: the response hook (the behaviour tests) and redirects off (seen only here).
     assert client.follow_redirects is False
+
+
+def _sent_then_gone():
+    """A proxy that reads one request, stops listening, then drops the connection: the request was sent, and a retry
+    finds the port refused."""
+    ls = socket.socket()
+    ls.bind(("127.0.0.1", 0))
+    ls.listen(1)
+    seen = []
+
+    def run():
+        c, _ = ls.accept()
+        seen.append(c.recv(65536))
+        ls.close()
+        c.close()
+
+    threading.Thread(target=run, daemon=True).start()
+    return f"http://127.0.0.1:{ls.getsockname()[1]}", seen
+
+
+RETRYING = {
+    "OpenAI": lambda b: tolvyn.OpenAI(tolvyn_api_key=KEY, openai_api_key=PK, proxy_url=f"{b}/v1/proxy/openai/",
+                                      max_retries=1).chat.completions.create(model="m", messages=[{"role": "user", "content": "hi"}]),
+    "DeepSeek": lambda b: tolvyn.DeepSeek(tolvyn_api_key=KEY, deepseek_api_key=PK, proxy_url=f"{b}/v1/proxy/deepseek/",
+                                          max_retries=1).chat.completions.create(model="m", messages=[{"role": "user", "content": "hi"}]),
+    "Anthropic": lambda b: tolvyn.Anthropic(tolvyn_api_key=KEY, anthropic_api_key=PK, proxy_url=f"{b}/v1/proxy/anthropic/",
+                                            max_retries=1).messages.create(model="m", max_tokens=1, messages=[{"role": "user", "content": "hi"}]),
+    "AsyncOpenAI": lambda b: asyncio.run(tolvyn.AsyncOpenAI(tolvyn_api_key=KEY, openai_api_key=PK, proxy_url=f"{b}/v1/proxy/openai/",
+                                                            max_retries=1).chat.completions.create(model="m", messages=[{"role": "user", "content": "hi"}])),
+}
+
+
+@pytest.mark.parametrize("name", list(RETRYING))
+def test_an_sdk_retry_after_a_sent_attempt_never_goes_direct(name, capfd):
+    base, seen = _sent_then_gone()
+    with pytest.raises(Exception):
+        RETRYING[name](base)
+    assert len(seen) == 1
+    assert "routing direct" not in capfd.readouterr().err
