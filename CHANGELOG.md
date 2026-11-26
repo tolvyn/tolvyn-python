@@ -10,6 +10,8 @@
 - **Redirects from the proxy are no longer followed**, with fail-open on or off and for `tolvyn.Google`: a redirect is
   an error, so no key is sent to another address. An `http_client` you pass is used as given.
 - **The connection pool keeps the provider SDKs' own limits** (1000 connections), fail-open on or off.
+- **A retry made by the openai or anthropic package itself (`max_retries`) no longer goes direct**: an earlier attempt
+  may have been sent.
 - **`tolvyn.Google` refuses file uploads** (`genai.upload_file()` and the file client), which would send the TOLVYN key
   to Google outside TOLVYN.
 

@@ -43,6 +43,12 @@ def _is_tolvyn_unavailable(response) -> bool:
 _PROXY_PREFIX_RE = re.compile(r"^/v1/proxy/(?:openai|anthropic|google|deepseek)/")
 
 
+def _first_attempt(request) -> bool:
+    """The provider SDK numbers its retries in x-stainless-retry-count. A retry may follow an attempt that was sent, so
+    only a first attempt goes direct (D1: fail open only when the request was never sent)."""
+    return request.headers.get("x-stainless-retry-count", "0") == "0"
+
+
 def _should_failopen(exc: Exception) -> bool:
     """Return True only if the proxy was never reached (see _PROXY_ERRORS)."""
     return isinstance(exc, _PROXY_ERRORS)
@@ -192,13 +198,14 @@ def make_failopen_transport(
     class FailOpenTransport(http.HTTPTransport):
         def handle_request(self, request):
             body = request.read()  # buffered once, replayed intact on fallback
+            direct_ok = fallback_key and _first_attempt(request)
             try:
                 response = super().handle_request(request)
             except Exception as exc:
-                if not _should_failopen(exc) or not fallback_key:
+                if not _should_failopen(exc) or not direct_ok:
                     raise
             else:
-                if not (fallback_key and _is_tolvyn_unavailable(response)):
+                if not (direct_ok and _is_tolvyn_unavailable(response)):
                     return response
                 response.close()  # discard TOLVYN's 503 before going direct
             print(
@@ -228,13 +235,14 @@ def make_failopen_async_transport(
     class AsyncFailOpenTransport(http.AsyncHTTPTransport):
         async def handle_async_request(self, request):
             body = await request.aread()  # buffered once, replayed intact on fallback
+            direct_ok = fallback_key and _first_attempt(request)
             try:
                 response = await super().handle_async_request(request)
             except Exception as exc:
-                if not _should_failopen(exc) or not fallback_key:
+                if not _should_failopen(exc) or not direct_ok:
                     raise
             else:
-                if not (fallback_key and _is_tolvyn_unavailable(response)):
+                if not (direct_ok and _is_tolvyn_unavailable(response)):
                     return response
                 await response.aclose()  # discard TOLVYN's 503 before going direct
             print(
