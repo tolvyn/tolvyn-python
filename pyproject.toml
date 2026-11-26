@@ -18,7 +18,7 @@ license = "MIT"
 # [License: MIT](LICENSE) badge linked to nothing -- on PyPI as well as GitHub.
 license-files = ["LICENSE"]
 dependencies = [
-    "openai>=1.0.0",
+    "openai>=1.47.0",
     # anthropic 1.0 moved to `httpx2`. tolvyn.Anthropic builds its fail-open
     # client from whichever of httpx / httpx2 the installed anthropic uses, so
     # both majors are supported; tests/test_client_construction.py builds a

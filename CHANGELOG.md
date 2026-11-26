@@ -15,6 +15,12 @@
 - **`tolvyn.Google` refuses file uploads** (`genai.upload_file()` and the file client), which would send the TOLVYN key
   to Google outside TOLVYN.
 
+### Dependencies
+
+- **openai 1.47.0 or later** (was 1.0.0): 1.47.0 is the first 1.x that numbers its retries in `x-stainless-retry-count`
+  (openai-python's changelog, 1.47.0 of 2024-09-20: "send retry count header", 21b0c00). Fail-open needs that number to
+  tell a first attempt from a retry.
+
 ### Documentation
 
 - README: providers and wording updated (13 Nov). That change was numbered 0.1.14 but never published; it ships here.
