@@ -121,3 +121,48 @@ def test_an_sdk_retry_after_a_sent_attempt_never_goes_direct(name, capfd):
         RETRYING[name](base)
     assert len(seen) == 1
     assert "routing direct" not in capfd.readouterr().err
+
+
+@pytest.fixture
+def https_marker_proxy(tmp_path, monkeypatch):
+    """An https stand-in for TOLVYN answering 503 with X-Tolvyn-Unavailable: 1. Its self-signed certificate, made for
+    the test, is trusted through SSL_CERT_FILE (read by httpx when a client is built)."""
+    import http.server
+    import ssl
+    import subprocess
+    priv, chain = tmp_path / "tls_k", tmp_path / "tls_c"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+                    "-keyout", str(priv), "-out", str(chain), "-days", "1", "-subj", "/CN=127.0.0.1",
+                    "-addext", "subjectAltName=IP:127.0.0.1"], check=True, capture_output=True)
+    monkeypatch.setenv("SSL_CERT_FILE", str(chain))
+    hits = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("content-length") or 0))
+            hits.append(self.path)
+            self.send_response(503)
+            self.send_header("X-Tolvyn-Unavailable", "1")
+            self.send_header("content-length", "0")
+            self.end_headers()
+
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(str(chain), str(priv))
+    s.socket = ctx.wrap_socket(s.socket, server_side=True)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    yield f"https://127.0.0.1:{s.server_address[1]}", hits
+    s.shutdown()
+
+
+def test_the_marker_from_an_https_proxy_still_fails_open(https_marker_proxy, capfd):
+    """The https rule (BE-612) does not get in the way of fail-open: TOLVYN's own 503 over https still goes direct."""
+    base, hits = https_marker_proxy
+    with pytest.raises(Exception):  # the direct request has nowhere to go in the sandbox
+        tolvyn.OpenAI(tolvyn_api_key=KEY, openai_api_key=PK, proxy_url=f"{base}/v1/proxy/openai/",
+                      max_retries=0).chat.completions.create(model="m", messages=[{"role": "user", "content": "hi"}])
+    assert hits == ["/v1/proxy/openai/chat/completions"]
+    assert "routing direct" in capfd.readouterr().err
