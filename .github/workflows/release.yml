@@ -14,10 +14,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@PIN_ME # v4.2.2
+      - uses: actions/checkout@PIN_ME # v5.0.0
         with:
           persist-credentials: false
-      - uses: actions/setup-python@PIN_ME # v5.4.0
+      - uses: actions/setup-python@PIN_ME # v6.0.0
         with:
           python-version: '3.12'
       - name: The tag is the package's version
@@ -26,7 +26,7 @@ jobs:
       - run: python -m pytest -q
       - name: Build, and load the wheel in a clean venv (also writes dist/)
         run: bash scripts/verify-wheel.sh
-      - uses: actions/upload-artifact@PIN_ME # v4.6.0
+      - uses: actions/upload-artifact@PIN_ME # v5.0.0
         with:
           name: dist
           path: dist/
@@ -38,7 +38,7 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@PIN_ME # v4.1.8
+      - uses: actions/download-artifact@PIN_ME # v5.0.0
         with:
           name: dist
           path: dist/
