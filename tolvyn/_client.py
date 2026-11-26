@@ -10,7 +10,7 @@ from tolvyn._config import (
     resolve_proxy_url,
     resolve_tolvyn_key,
 )
-from tolvyn._failopen import make_failopen_transport, make_failopen_async_transport
+from tolvyn._failopen import make_failopen_transport, make_failopen_async_transport, guarded_client, guarded_async_client
 
 _OPENAI_DEFAULT_URL = "https://proxy.tolvyn.io/v1/proxy/openai/"
 _OPENAI_DIRECT_URL = "https://api.openai.com/v1"
@@ -47,9 +47,10 @@ class OpenAI(_openai.OpenAI):
         headers = build_tolvyn_headers(team, service, feature, agent, user, end_customer)
 
         # Build custom httpx client with fail-open transport if requested.
-        if fail_open and fallback and "http_client" not in kwargs:
-            transport = make_failopen_transport(url, _OPENAI_DIRECT_URL, fallback, "OpenAI")
-            kwargs["http_client"] = httpx.Client(transport=transport)
+        # Every client refuses redirects, fail-open on or off (BE-611); a caller's own http_client is used as given.
+        if "http_client" not in kwargs:
+            transport = make_failopen_transport(url, _OPENAI_DIRECT_URL, fallback, "OpenAI") if fail_open and fallback else None
+            kwargs["http_client"] = guarded_client(httpx, transport)
 
         super().__init__(
             api_key=key,
@@ -84,9 +85,10 @@ class AsyncOpenAI(_openai.AsyncOpenAI):
         fallback = resolve_fallback_key(openai_api_key, "OPENAI_API_KEY")
         headers = build_tolvyn_headers(team, service, feature, agent, user, end_customer)
 
-        if fail_open and fallback and "http_client" not in kwargs:
-            transport = make_failopen_async_transport(url, _OPENAI_DIRECT_URL, fallback, "OpenAI")
-            kwargs["http_client"] = httpx.AsyncClient(transport=transport)
+        # Every client refuses redirects, fail-open on or off (BE-611); a caller's own http_client is used as given.
+        if "http_client" not in kwargs:
+            transport = make_failopen_async_transport(url, _OPENAI_DIRECT_URL, fallback, "OpenAI") if fail_open and fallback else None
+            kwargs["http_client"] = guarded_async_client(httpx, transport)
 
         super().__init__(
             api_key=key,

@@ -12,7 +12,7 @@ except ImportError as exc:  # pragma: no cover - exercised only when dep is abse
         "pip install google-generativeai"
     ) from exc
 
-from tolvyn._config import resolve_tolvyn_key, resolve_fallback_key
+from tolvyn._config import check_google_endpoint, resolve_tolvyn_key, resolve_fallback_key
 
 # The endpoint host (without scheme) that points google SDK requests at the proxy.
 # Google SDK prepends "https://" and appends the API path, so requests land at:
@@ -24,6 +24,22 @@ _GOOGLE_DIRECT_ENDPOINT = "generativelanguage.googleapis.com"
 # Track instance count for the multi-instance warning.
 _google_instance_count = 0
 _google_instance_lock = threading.Lock()
+
+
+_UPLOAD_REFUSED = (
+    "tolvyn.Google: file uploads cannot go through TOLVYN, and the upload would send your TOLVYN key to Google. "
+    "Upload with your Google key using a separate client, then pass the file in a request through TOLVYN."
+)
+
+
+def _upload_refused(*_args, **_kwargs):
+    raise RuntimeError(_UPLOAD_REFUSED)
+
+
+def _refuse_uploads() -> None:
+    genai.upload_file = _upload_refused
+    import google.generativeai.files as _files
+    _files.upload_file = _upload_refused
 
 
 class Google:
@@ -50,7 +66,7 @@ class Google:
         google_api_key: str | None = None,
     ) -> None:
         self._tolvyn_key = resolve_tolvyn_key(tolvyn_api_key)
-        self._endpoint = proxy_endpoint or _GOOGLE_DEFAULT_ENDPOINT
+        self._endpoint = check_google_endpoint(proxy_endpoint or _GOOGLE_DEFAULT_ENDPOINT)
         self._fallback_key = resolve_fallback_key(google_api_key, "GOOGLE_API_KEY")
 
         # Fail-open for Google is not yet supported. The google-generativeai
@@ -87,6 +103,9 @@ class Google:
             client_options={"api_endpoint": self._endpoint},
             transport="rest",
         )
+        # The Files API upload builds its own client with the configured key in a URL, sent to Google outside TOLVYN.
+        # That key is now the TOLVYN key, so the upload is refused (the founder's D4, 26 Nov).
+        _refuse_uploads()
 
     def GenerativeModel(self, model_name: str, **kwargs) -> genai.GenerativeModel:
         """Return a GenerativeModel routed through the TOLVYN proxy."""

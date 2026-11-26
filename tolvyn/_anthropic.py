@@ -12,7 +12,7 @@ from tolvyn._config import (
     resolve_proxy_url,
     resolve_tolvyn_key,
 )
-from tolvyn._failopen import make_failopen_transport, make_failopen_async_transport
+from tolvyn._failopen import make_failopen_transport, make_failopen_async_transport, guarded_client, guarded_async_client
 
 _ANTHROPIC_DEFAULT_URL = "https://proxy.tolvyn.io/v1/proxy/anthropic/"
 _ANTHROPIC_DIRECT_URL = "https://api.anthropic.com"
@@ -64,9 +64,10 @@ class Anthropic(_anthropic.Anthropic):
         fallback = resolve_fallback_key(anthropic_api_key, "ANTHROPIC_API_KEY")
         headers = build_tolvyn_headers(team, service, feature, agent, user, end_customer)
 
-        if fail_open and fallback and "http_client" not in kwargs:
-            transport = make_failopen_transport(url, _ANTHROPIC_DIRECT_URL, fallback, "Anthropic", http=_HTTP)
-            kwargs["http_client"] = _HTTP.Client(transport=transport)
+        # Every client refuses redirects, fail-open on or off (BE-611); a caller's own http_client is used as given.
+        if "http_client" not in kwargs:
+            transport = make_failopen_transport(url, _ANTHROPIC_DIRECT_URL, fallback, "Anthropic", http=_HTTP) if fail_open and fallback else None
+            kwargs["http_client"] = guarded_client(_HTTP, transport)
 
         super().__init__(
             api_key=key,
@@ -101,9 +102,10 @@ class AsyncAnthropic(_anthropic.AsyncAnthropic):
         fallback = resolve_fallback_key(anthropic_api_key, "ANTHROPIC_API_KEY")
         headers = build_tolvyn_headers(team, service, feature, agent, user, end_customer)
 
-        if fail_open and fallback and "http_client" not in kwargs:
-            transport = make_failopen_async_transport(url, _ANTHROPIC_DIRECT_URL, fallback, "Anthropic", http=_HTTP)
-            kwargs["http_client"] = _HTTP.AsyncClient(transport=transport)
+        # Every client refuses redirects, fail-open on or off (BE-611); a caller's own http_client is used as given.
+        if "http_client" not in kwargs:
+            transport = make_failopen_async_transport(url, _ANTHROPIC_DIRECT_URL, fallback, "Anthropic", http=_HTTP) if fail_open and fallback else None
+            kwargs["http_client"] = guarded_async_client(_HTTP, transport)
 
         super().__init__(
             api_key=key,

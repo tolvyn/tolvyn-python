@@ -136,6 +136,38 @@ def _fallback_headers(request_headers, provider: str, fallback_key: str) -> dict
     return headers
 
 
+class RedirectRefused(Exception):
+    """A redirect from the proxy (or a provider) is not followed: no key goes to another address."""
+
+
+def _refused(response) -> "RedirectRefused":
+    return RedirectRefused(
+        f"TOLVYN: {response.request.url.host} answered {response.status_code} with a redirect; it was not followed, "
+        "so no key was sent there.")
+
+
+def _refuse_redirect(response) -> None:
+    if response.is_redirect:
+        response.close()
+        raise _refused(response)
+
+
+async def _arefuse_redirect(response) -> None:
+    if response.is_redirect:
+        await response.aclose()
+        raise _refused(response)
+
+
+def guarded_client(http=httpx, transport=None):
+    """The http client every wrapper builds, fail-open on or off: no redirect is followed (the openai and anthropic
+    packages' own clients follow them, and httpx drops only Authorization on a hop to another host)."""
+    return http.Client(transport=transport, follow_redirects=False, event_hooks={"response": [_refuse_redirect]})
+
+
+def guarded_async_client(http=httpx, transport=None):
+    return http.AsyncClient(transport=transport, follow_redirects=False, event_hooks={"response": [_arefuse_redirect]})
+
+
 def make_failopen_transport(
     proxy_url: str,
     fallback_url: str,

@@ -171,8 +171,9 @@ def test_a_host_other_than_tolvyns_warns_once_naming_it():
 
 def test_upload_file_through_tolvyn_google_is_refused():
     import google.generativeai as genai
+    import google.generativeai.files as genai_files  # the package does not keep `files` as an attribute
     tolvyn.Google(tolvyn_api_key=KEY, fail_open=False)
     with pytest.raises(RuntimeError, match="TOLVYN key"):
         genai.upload_file("/nonexistent-file-for-the-test.txt")
     with pytest.raises(RuntimeError, match="TOLVYN key"):
-        genai.files.upload_file("/nonexistent-file-for-the-test.txt")
+        genai_files.upload_file("/nonexistent-file-for-the-test.txt")
