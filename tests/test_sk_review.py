@@ -182,3 +182,64 @@ def test_the_marker_from_an_https_proxy_still_fails_open(https_marker_proxy, cap
                       max_retries=0).chat.completions.create(model="m", messages=[{"role": "user", "content": "hi"}])
     assert hits == ["/v1/proxy/openai/chat/completions"]
     assert "routing direct" in capfd.readouterr().err
+
+
+@pytest.fixture(scope="module")
+def other_on_127_0_0_2():
+    """A stand-in on 127.0.0.2: this machine, but not a name the rule accepts over http."""
+    from .test_sk_round import _server
+    seen = []
+
+    def answer(h):
+        seen.append(h.path)
+        h.send_response(200)
+        h.send_header("content-type", "application/json")
+        h.send_header("content-length", "2")
+        h.end_headers()
+        h.wfile.write(b"{}")
+
+    s = _server("127.0.0.2", answer)
+    yield f"http://127.0.0.2:{s.server_address[1]}", seen
+    s.shutdown()
+
+
+def _with_base(name, fo, base):
+    """The client's base_url set after it was built (with_options() does not work on these wrappers: it rebuilds the
+    client without the TOLVYN key)."""
+    proxy = "http://127.0.0.1:9/v1/proxy/x/"
+    msgs = [{"role": "user", "content": "hi"}]
+    if name == "OpenAI":
+        c = tolvyn.OpenAI(tolvyn_api_key=KEY, openai_api_key=PK if fo else None, fail_open=fo, proxy_url=proxy, max_retries=0)
+        c.base_url = base + "/v1/"
+        return c.chat.completions.create(model="m", messages=msgs)
+    if name == "DeepSeek":
+        c = tolvyn.DeepSeek(tolvyn_api_key=KEY, deepseek_api_key=PK if fo else None, fail_open=fo, proxy_url=proxy, max_retries=0)
+        c.base_url = base + "/v1/"
+        return c.chat.completions.create(model="m", messages=msgs)
+    if name == "Anthropic":
+        c = tolvyn.Anthropic(tolvyn_api_key=KEY, anthropic_api_key=PK if fo else None, fail_open=fo, proxy_url=proxy, max_retries=0)
+        c.base_url = base + "/"
+        return c.messages.create(model="m", max_tokens=1, messages=msgs)
+    c = tolvyn.AsyncOpenAI(tolvyn_api_key=KEY, openai_api_key=PK if fo else None, fail_open=fo, proxy_url=proxy, max_retries=0)
+    c.base_url = base + "/v1/"
+    return asyncio.run(c.chat.completions.create(model="m", messages=msgs))
+
+
+def _says_https(e):
+    while e is not None:
+        if "must start with https://" in str(e):
+            return True
+        e = e.__cause__ or e.__context__
+    return False
+
+
+@pytest.mark.parametrize("name", ["OpenAI", "DeepSeek", "Anthropic", "AsyncOpenAI"])
+@pytest.mark.parametrize("fo", [True, False])
+def test_the_url_rule_holds_for_a_base_url_given_later(other_on_127_0_0_2, name, fo):
+    """Decision 2 (Gate 2): every URL a client sends to is held to the rule, a base_url set later included."""
+    base, seen = other_on_127_0_0_2
+    before = len(seen)
+    with pytest.raises(Exception) as ei:
+        _with_base(name, fo, base)
+    assert _says_https(ei.value), repr(ei.value)
+    assert len(seen) == before
