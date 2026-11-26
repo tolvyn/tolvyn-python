@@ -55,6 +55,27 @@ def test_google_async_and_operations_do_not_follow_a_redirect(hosts, code, call)
     assert seen["other"] == before
 
 
+@pytest.mark.parametrize("code", [302, 307])
+def test_a_model_clients_own_operations_client_refuses_a_redirect(hosts, code):  # noqa: F811
+    """A tuning operation polls through the model client's own operations client, built lazily by its transport,
+    without get_default_operations_client(); it must refuse a redirect too."""
+    from google.generativeai import client as genai_client
+    seen, proxies = hosts
+    before = seen["other"]
+    _google(proxies[code])
+    operations = genai_client.get_default_model_client()._transport.operations_client
+    with pytest.raises(Exception) as ei:
+        operations.get_operation("tunedModels/x/operations/y")
+    assert _refused_in(ei.value), repr(ei.value)
+    assert seen["other"] == before
+
+
+def test_a_client_whose_session_cannot_be_found_is_refused():
+    from tolvyn._google import _guard
+    with pytest.raises(RuntimeError, match="cannot refuse redirects"):
+        _guard(object())
+
+
 @pytest.fixture
 def nothing_sent(monkeypatch):
     sent = []
