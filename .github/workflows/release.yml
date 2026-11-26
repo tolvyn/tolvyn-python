@@ -1,7 +1,8 @@
 # Publish tolvyn to PyPI from a version tag, by trusted publishing (OIDC): no PyPI token exists anywhere, and the upload
-# carries attestations that name this repository, this workflow and the commit. The publish job waits for a
-# maintainer's approval in the `pypi` environment. Runs only on a v* tag push. Every action is pinned to a full commit SHA, the
-# release tag it was resolved from in the comment beside it.
+# carries attestations that name this repository, this workflow and the commit. The publish job waits for a maintainer's
+# approval in the `pypi` environment. Runs only on a v* tag push. Each action is pinned to a full commit SHA, the
+# release tag it is resolved from in the comment beside it; until it is resolved it reads a placeholder, and a run fails at
+# its first step.
 name: release
 on:
   push:
