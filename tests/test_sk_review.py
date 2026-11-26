@@ -71,5 +71,8 @@ POOLS = {
 @pytest.mark.parametrize("name", list(POOLS))
 @pytest.mark.parametrize("fo", [True, False])
 def test_the_guarded_client_keeps_the_sdks_connection_limits(name, fo):
-    pool = POOLS[name](fo)._client._transport._pool
+    client = POOLS[name](fo)._client
+    pool = client._transport._pool
     assert (pool._max_connections, pool._max_keepalive_connections) == (1000, 100)
+    # Two layers against a redirect: the response hook (the behaviour tests) and redirects off (seen only here).
+    assert client.follow_redirects is False
