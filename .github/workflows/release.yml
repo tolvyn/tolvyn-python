@@ -8,11 +8,17 @@ on:
   push:
     tags: ['v*']
 permissions: {}
+# One run per tag at a time. Another run for the same tag waits instead of cancelling this one: a release is
+# never cancelled halfway.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   build:
+    name: Test and build
     runs-on: ubuntu-24.04
     permissions:
-      contents: read
+      contents: read # to check out the tagged source
     steps:
       - uses: actions/checkout@PIN_ME # v7.0.1
         with:
@@ -32,11 +38,12 @@ jobs:
           path: dist/
           if-no-files-found: error
   publish:
+    name: Publish to PyPI
     needs: build
     runs-on: ubuntu-24.04
     environment: pypi
     permissions:
-      id-token: write
+      id-token: write # PyPI trusted publishing and attestations (OIDC); no PyPI token exists
     steps:
       - uses: actions/download-artifact@PIN_ME # v8.0.2
         with:
