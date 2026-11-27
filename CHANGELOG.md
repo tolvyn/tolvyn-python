@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.14 — unreleased
+## 0.1.14 — 2026-11-27
 
 ### Security
 
